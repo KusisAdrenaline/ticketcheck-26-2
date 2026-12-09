@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아드레날린 26-1 예매 확인</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 16px; background: #f5f3ee; color: #1a1a1a;
+    font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  .wrap { max-width: 460px; margin: 0 auto; }
+  h1 { text-align: center; font-size: 28px; line-height: 1.3; margin: 0 0 8px; }
+  .sub { text-align: center; color: #777; margin: 0 0 24px; font-size: 15px; }
+  .card { background: #fff; border: 1px solid #e3e1db; border-radius: 20px; padding: 24px; }
+  label { display: block; font-size: 14px; color: #777; margin: 0 0 8px; }
+  input {
+    width: 100%; padding: 16px; font-size: 17px; border: 1px solid #ddd;
+    border-radius: 12px; margin-bottom: 20px; background: #fff;
+  }
+  input:focus { outline: 2px solid #1a1a1a; }
+  button {
+    width: 100%; padding: 16px; font-size: 17px; font-weight: 700; color: #fff;
+    background: #1a1a1a; border: 0; border-radius: 12px; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  .result { margin-top: 24px; border-radius: 16px; padding: 20px; display: none; line-height: 1.6; }
+  .result h2 { margin: 0 0 6px; font-size: 18px; }
+  .result p { margin: 0; }
+  .ok   { background: #e8f5e9; border: 1px solid #b7dfb9; color: #1b5e20; }
+  .wait { background: #fff3e0; border: 1px solid #f5cf9a; color: #8a4b00; }
+  .warn { background: #faebd7; border: 1px solid #f0c98f; color: #7a4a00; }
+  .info { background: #eef2f7; border: 1px solid #cfd8e3; color: #2c3e50; }
+  .note { text-align: center; color: #888; font-size: 13px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>아드레날린 26-1<br>여름 정기공연 예매 확인</h1>
+  <p class="sub">이름과 전화번호를 입력해 입금 상태를 확인하세요</p>
+
+  <form class="card" id="form">
+    <label for="name">이름</label>
+    <input id="name" type="text" placeholder="이름" autocomplete="name" required>
+    <label for="phone">전화번호</label>
+    <input id="phone" type="tel" placeholder="010-1234-5678" autocomplete="tel" required>
+    <button id="btn" type="submit">조회하기</button>
+  </form>
+
+  <div class="result" id="result"></div>
+  <p class="note">입력하신 정보는 조회에만 사용되며 저장되지 않습니다.</p>
+</div>
+
+<script>
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxdC1UNxI2cSlcJBvQh93FTVhyTzFRDiBB5pbZ3WULdx8CQ3QetYzMNuDGUzCGD8xDRGg/exec';
+
+  const form = document.getElementById('form');
+  const btn = document.getElementById('btn');
+  const box = document.getElementById('result');
+
+  function show(cls, title, body) {
+    box.className = 'result ' + cls;
+    box.innerHTML = '<h2>' + title + '</h2><p>' + body + '</p>';
+    box.style.display = 'block';
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+
+    btn.disabled = true;
+    btn.textContent = '조회 중...';
+    box.style.display = 'none';
+
+    try {
+      const url = API_URL + '?name=' + encodeURIComponent(name) +
+                  '&phone=' + encodeURIComponent(phone);
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (!data.found) {
+        show('warn', '예매 내역을 찾을 수 없어요',
+          '입력하신 이름과 전화번호가 명단과 일치하지 않습니다. 다시 확인해주세요.');
+      } else {
+        const paid = data.results.filter(r => r.paid);
+        const unpaid = data.results.filter(r => !r.paid);
+        const paidTickets = paid.reduce((s, r) => s + r.tickets, 0);
+        const unpaidTickets = unpaid.reduce((s, r) => s + r.tickets, 0);
+        const unpaidAmount = unpaid.reduce((s, r) => s + r.amount, 0);
+
+        if (paidTickets > 0) {
+          show('ok', '예매가 확정되었어요',
+            name + '님, 입금 확인된 티켓은 <b>' + paidTickets + '매</b>입니다.' +
+            (unpaidTickets > 0
+              ? '<br>입금 확인 대기 중인 티켓: ' + unpaidTickets + '매 (' +
+                unpaidAmount.toLocaleString() + '원)'
+              : ''));
+        } else {
+          show('wait', '아직 입금이 확인되지 않았어요',
+            name + '님, 신청하신 티켓은 <b>' + unpaidTickets + '매</b>(' +
+            unpaidAmount.toLocaleString() + '원)입니다.<br>' +
+            '입금 후에도 이 안내가 보인다면, 확인에 시간이 걸릴 수 있으니 잠시 후 다시 조회해주세요.');
+        }
+      }
+    } catch (err) {
+      show('info', '조회 중 문제가 생겼어요', '잠시 후 다시 시도해주세요.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '조회하기';
+    }
+  });
+</script>
+</body>
+</html>
